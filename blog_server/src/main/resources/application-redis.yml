@@ -1,0 +1,31 @@
+spring:
+  data:
+    redis:
+      # Redis 服务器地址，本机不用修改
+      host: 127.0.0.1
+      # Redis 服务器连接端口
+      port: 6379
+      # Redis 服务器连接密码（默认为空）
+      password:
+      # 连接超时时间
+      timeout: 3000ms
+      # 使用 jedis 作为客户端，便于用连接池参数控制并发
+      client-type: jedis
+      jedis:
+        pool:
+          # 连接池最大连接数（使用负值表示没有限制）
+          max-active: 8
+          # 连接池最大阻塞等待时间（使用负值表示没有限制）
+          max-wait: -1ms
+          # 连接池中的最大空闲连接
+          max-idle: 8
+          # 连接池中的最小空闲连接
+          min-idle: 0
+  cache:
+    # 指定缓存实现为 redis，原来的 ConcurrentMap 缓存自动失效
+    type: redis
+    redis:
+      # 缓存数据默认不过期，由业务注解自行控制
+      time-to-live: -1
+      # 允许缓存空值，避免缓存穿透时反复查库
+      cache-null-values: true

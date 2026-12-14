@@ -1,0 +1,32 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      # 统一请求与响应的字符集，避免中文乱码
+      charset: UTF-8
+      enabled: true
+      force: true
+  tomcat:
+    uri-encoding: UTF-8
+
+spring:
+  profiles:
+    # 多个配置文件用逗号分隔，jdbc 管数据库，redis 管缓存
+    active: jdbc,redis
+  application:
+    name: blog_server
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    # 控制台打印执行的 sql，方便观察缓存生效后是否还查数据库
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  # 自动扫描 resources/mapper 下的 xml 映射文件
+  mapper-locations: classpath*:/mapper/*.xml
+
+# 自定义配置：图片上传目录，改这里不需要重新编译 java 代码
+uploadImagesDir: ./uploads/images/

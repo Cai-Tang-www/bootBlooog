@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  由代码生成器生成的 CommentMapper.xml，按实验文档放在 mapper/xml 子包下。
+  本实验的两个查询使用 CommentMapper 接口上的 @Select 注解完成，
+  因此该文件只保留命名空间，供结构对照使用。
+-->
+<mapper namespace="llp.spring.mapper.CommentMapper">
+
+</mapper>

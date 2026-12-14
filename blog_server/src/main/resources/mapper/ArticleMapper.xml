@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- namespace 指向对应的 Mapper 接口，MyBatis 才能把 xml 中的方法与接口方法绑定 -->
+<mapper namespace="llp.spring.mapper.ArticleMapper">
+
+    <!-- 查询一页文章，按 id 降序；分页参数用 #{} 占位，可以防止 SQL 注入 -->
+    <select id="getAPage" resultType="llp.spring.entity.Article">
+        select *
+        from t_article
+        order by id desc
+        limit #{offset}, #{size}
+    </select>
+
+</mapper>
