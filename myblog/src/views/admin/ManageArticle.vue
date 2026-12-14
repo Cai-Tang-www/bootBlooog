@@ -1,4 +1,18 @@
 <script setup>
+import {useBlog,states,stamp} from '@/js/useBlog'
+const {post,page,get}=useBlog()
+const state=ref('id'), logs=ref([]), showing=ref(false)
+async function showLogs(){
+  logs.value=await get('admin/logs')
+  showing.value=true
+}
+async function changeState(row){
+  const article=(await page('article/selectById',{id:row.id})).article
+  const next={published:'offline',offline:'published',scheduled:'draft'}
+  await post('article/publishArticle',{type:'edit',detail:true},{...article,state:next[row.state],revision:row.revision})
+  handleCurrentChange(1)
+}
+
 import { reactive, inject, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 // 按钮、菜单内部使用的图标，必须引入后使用的图标
@@ -28,7 +42,7 @@ function getAPage() {
   }
   axios({
     method: 'post',
-    url: '/api/article/getAPageOfArticleVO',
+    url: '/api/article/getAPageOfArticleVO', params:{type:state.value},
     data: myData.pageParams
   }).then((response) => {
     if (response.data.success) {
@@ -85,6 +99,7 @@ function deleteArticle() {
     url: '/api/article/deleteById?id=' + selectedArticleId.value
   }).then((response) => {
     if (response.data.success) {
+      dialogVisible.value=false
       getAPage() // 删除成功后，刷新列表
     } else {
       ElMessageBox.alert(response.data.msg, '结果')
@@ -103,12 +118,26 @@ function deleteArticle() {
   <el-row>
     <el-col :span="24">
       <!-- 去的数据集 斑马纹效果 带边框 -->
-      <el-table :data="myData.articleVOs" stripe border style="width: 100%">
-        <el-table-column label="文章标题" width="360">
+      <el-space style="margin:0 0 15px">
+        <el-radio-group v-model="state" @change="handleCurrentChange(1)">
+          <el-radio-button value="id">全部</el-radio-button><el-radio-button v-for="(label,key) in states" :key="key" :value="key">{{label}}</el-radio-button>
+        </el-radio-group>
+        <el-button @click="showLogs">发布日志</el-button>
+      </el-space>
+      <el-dialog title="发布日志" v-model="showing">
+        <el-table :data="logs" max-height="400" border>
+          <el-table-column prop="title" label="文章"/>
+          <el-table-column label="操作"><template #default="{row}">{{states[row.event]||row.event}}</template></el-table-column>
+          <el-table-column label="时间" width="185"><template #default="{row}">{{stamp(row.created)}}</template></el-table-column>
+        </el-table>
+      </el-dialog>
+      <el-table :data="myData.articleVOs"  stripe border style="width: 100%">
+        <el-table-column label="文章标题" min-width="185">
           <!-- 自定义列 -->
           <template #default="scope">
             <!-- 跳转目标  scope.row 表示当前行数据 -->
-            <router-link :to="`/article_comment/${scope.row.id}`" style="text-decoration: none">
+            <span v-if="scope.row.state!=='published'">{{scope.row.title}}</span>
+            <router-link v-else :to="`/article_comment/${scope.row.id}`" style="text-decoration: none">
               {{ scope.row.title }}
             </router-link>
           </template>
@@ -116,11 +145,18 @@ function deleteArticle() {
         <el-table-column prop="createDate" label="发布时间" width="170" />
         <el-table-column prop="hits" label="浏览量" width="70" />
         <el-table-column prop="categories" label="所属分类" width="100" />
-        <el-table-column label="操作">
+        <el-table-column label="状态" width="160">
+          <template #default="{row}"><el-tag :type="row.state==='published'?'success':'info'">{{states[row.state]}}</el-tag><div v-if="row.due">{{row.due}}</div></template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="310">
           <!-- 带图标的按钮 -->
           <template #default="scope">
             <el-button type="primary" :icon="Edit" size="small" @click="editArticle(scope.row.id)">编辑</el-button>
             <el-button type="danger" :icon="Delete" size="small" @click="showDialog(scope.row.id)">删除</el-button>
+            <el-button size="small" @click="$router.push('/admin_Main/versions/'+scope.row.id)">历史</el-button>
+            <el-popconfirm v-if="scope.row.state!=='draft'" title="确认更改发布状态？" @confirm="changeState(scope.row)">
+              <template #reference><el-button size="small">{{({published:'下架',offline:'上架',scheduled:'取消定时'})[scope.row.state]}}</el-button></template>
+            </el-popconfirm>
           </template>
         </el-table-column>
       </el-table>

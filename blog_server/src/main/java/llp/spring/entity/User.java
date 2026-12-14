@@ -32,4 +32,5 @@ public class User implements Serializable {
     private LocalDate created;
 
     private Boolean valid;
+    private String nickname, avatar, bio;
 }

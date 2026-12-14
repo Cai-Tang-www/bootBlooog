@@ -32,4 +32,11 @@ public class Article implements Serializable {
     private String tags;
     private Boolean allowComment;
     private String thumbnail;
+
+    private String state;
+    private Integer revision;
+    @com.baomidou.mybatisplus.annotation.TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern="yyyy-MM-dd HH:mm:ss",timezone="Asia/Shanghai")
+    private Date due;
+
 }

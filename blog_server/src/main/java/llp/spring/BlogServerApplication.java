@@ -12,6 +12,7 @@ import org.springframework.cache.annotation.EnableCaching;
  * 配成 redis 时缓存写入 Redis，不配时使用内存中的 ConcurrentMap。
  */
 @EnableCaching
+@org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication
 @MapperScan("llp.spring.mapper")
 public class BlogServerApplication {

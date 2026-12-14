@@ -39,4 +39,5 @@ public class UserDTO {
         BeanUtils.copyProperties(entity, dto);
         return dto;
     }
+    private String nickname, avatar, bio;
 }

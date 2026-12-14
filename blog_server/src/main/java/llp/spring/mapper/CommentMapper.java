@@ -28,8 +28,17 @@ public interface CommentMapper extends BaseMapper<Comment> {
      * @param offset    查询偏移量，从 0 开始
      * @param size      每页记录数
      */
-    @Select("SELECT * FROM t_comment WHERE article_id=#{articleId} ORDER BY id DESC LIMIT #{offset},#{size}")
+    @Select("SELECT * FROM t_comment WHERE article_id=#{articleId} AND parent_id IS NULL ORDER BY id DESC LIMIT #{offset},#{size}")
     public List<Comment> selectByArticleIdAndPage(@Param("articleId") Integer articleId,
                                                   @Param("offset") int offset,
                                                   @Param("size") Integer size);
+
+    @Select("select count(*) from t_comment where parent_id=#{id}")
+    int countReplies(int id);
+
+    @org.apache.ibatis.annotations.Update("update t_statistic set comments_num=(select count(*) from t_comment where article_id=#{id}) where article_id=#{id}")
+    void recount(int id);
+
+    @org.apache.ibatis.annotations.Update("update t_statistic set hits=hits+1 where article_id=#{id}")
+    void hit(int id);
 }

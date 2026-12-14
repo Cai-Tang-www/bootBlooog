@@ -20,4 +20,10 @@ public class ArticleVO {
     private String categories;
     // 浏览量，来自 t_statistic 表
     private Integer hits;
+    private String state;
+    private Integer revision;
+    private Integer commentsNum;
+    private String tags;
+    private Date due;
+
 }

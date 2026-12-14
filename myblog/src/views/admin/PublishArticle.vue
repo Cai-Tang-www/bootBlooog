@@ -1,4 +1,14 @@
 <script setup>
+import { useBlog } from '@/js/useBlog'
+import { computed, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
+const route=useRoute()
+const {get,post}=useBlog()
+const catalog=ref({tags:[],categories:[]})
+get('article/catalog').then(c=>catalog.value=c)
+const preview=ref(false), savedAt=ref('')
+let saved=''
+
 import { inject, reactive, ref } from 'vue'
 import Editor from '@tinymce/tinymce-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -17,7 +27,17 @@ const header = ref('发布文章') // 用于切换编辑和添加标题
 const submitting = ref(false)
 const cropperVisible = ref(false)
 
-const article = reactive({ title: '', tags: '', content: '', thumbnail: '' })
+const article = reactive({ title: '', tags: '', content: '', thumbnail: '', state:'draft', categories:'默认分类', due:null })
+const chosen=computed({
+  get:()=> (article.tags||'').split(/[,，]/).map(t=>t.trim()).filter(Boolean),
+  set:list=>article.tags=list.join(',')
+})
+const editingId=Number(route.query.id || store.articleId)
+const signature=()=>JSON.stringify([article.title,article.tags,article.content,article.thumbnail,article.categories])
+const timer=setInterval(()=>{
+  if(!submitting.value && article.state==='draft' && article.title.trim() && signature()!==saved)publishArticle('draft',true)
+},20000)
+onUnmounted(()=>clearInterval(timer))
 
 // TinyMCE 自定义图片上传：前端 /api 请求由 Vite 转发到 Spring Boot。
 const image_upload_handler = (blobInfo, progress) => new Promise((resolve, reject) => {
@@ -78,17 +98,19 @@ const init = {
 }
 
 // 如果状态中的 articleId 大于 0，表示当前处于编辑（修改文章）状态，先查询文章
-if (store.articleId > 0) {
+if (editingId > 0) {
   type = 'edit'
   header.value = '编辑文章'
   axios({
     // 根据文章 id 查询文章
     method: 'post',
-    url: '/api/article/selectById?id=' + store.articleId
+    url: '/api/article/selectById?id=' + editingId
   }).then((response) => {
     if (response.data.success) {
       let nowArticle = response.data.map.article
       if (nowArticle) {
+        Object.assign(article,nowArticle)
+        saved=signature()
         article.title = nowArticle.title
         article.tags = nowArticle.tags
         article.content = nowArticle.content
@@ -117,35 +139,27 @@ function clearThumbnail() {
   article.thumbnail = ''
 }
 
-async function publishArticle() {
-  if (!article.title.trim()) {
-    ElMessage.warning('请输入文章标题')
-    return
+async function publishArticle(state='published',auto=false) {
+  if(submitting.value)return
+  if(!article.title.trim()) return ElMessage.warning('请输入文章标题')
+  if(state!=='draft'&&!article.content.trim()) return ElMessage.warning('请输入文章内容')
+  if(state==='scheduled'&&!article.due) return ElMessage.warning('请选择发布时间')
+  if(state==='draft'&&article.state==='published'){
+    if(!await ElMessageBox.confirm('存为草稿后该文章将不再公开，继续吗？').then(()=>true).catch(()=>false))return
   }
-  if (!article.content.trim()) {
-    ElMessage.warning('请输入文章内容')
-    return
-  }
-  submitting.value = true
-  try {
-    const response = await axios({
-      method: 'post',
-      url: '/api/article/publishArticle?type=' + type,
-      data: article,
-      timeout: 30000
-    })
-    await ElMessageBox.alert(response.data, '结果')
-    if (response.data === '添加成功！') {
-      article.title = ''
-      article.tags = ''
-      article.content = ''
-      article.thumbnail = ''
-    }
-  } catch (error) {
-    ElMessageBox.alert(error.response?.data || error.message, '请求失败')
-  } finally {
-    submitting.value = false
-  }
+  const content=signature()
+  submitting.value=true
+  try{
+    const result=await post('article/publishArticle',{type,detail:true},{...article,state})
+    article.id=result.id
+    article.revision=result.revision
+    article.state=result.state
+    type='edit'
+    saved=content
+    savedAt.value=(auto?'自动保存于 ':'已保存于 ')+new Date().toLocaleTimeString()
+    if(!auto) ElMessage.success(state==='scheduled'?'已设置定时发布':state==='published'?'文章已发布':'草稿已保存')
+    if(state!=='draft')gotoArticleManage()
+  }finally{submitting.value=false}
 }
 </script>
 
@@ -155,12 +169,25 @@ async function publishArticle() {
   </el-row>
   <el-row>
     <el-col :span="12">
-      <el-input v-model="article.title" placeholder="请输入文章标题（必须）" clearable />
+      <el-input maxlength="50" v-model="article.title" placeholder="请输入文章标题（必须）" clearable />
     </el-col>
     <el-col :span="12">
       <el-input v-model="article.tags" :rows="1" type="textarea" placeholder="请输入文章标签,可以多行" />
     </el-col>
   </el-row>
+  <el-space wrap style="margin-bottom:12px">
+    <el-select v-model="article.categories" style="width:160px" placeholder="所属分类">
+      <el-option v-for="c in catalog.categories" :key="c.id" :label="c.name" :value="c.name"/>
+    </el-select>
+    <el-select v-model="chosen" style="width:320px" multiple filterable allow-create collapse-tags collapse-tags-tooltip placeholder="选择标签或输入后回车">
+      <el-option v-for="t in catalog.tags" :key="t.id" :label="t.name" :value="t.name"><span :style="{color:t.color}">{{t.name}}</span></el-option>
+    </el-select>
+    <el-date-picker v-model="article.due" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="定时发布时间"/>
+    <el-button :disabled="submitting" @click="publishArticle('scheduled')">定时发布</el-button>
+  </el-space>
+  <el-dialog v-model="preview" :title="article.title||'预览'" width="70%">
+    <div v-html="article.content" style="overflow:auto"/>
+  </el-dialog>
   <el-row>
     <el-col :span="24">
       <div class="thumb-box">
@@ -181,8 +208,11 @@ async function publishArticle() {
   <el-row>
     <el-col :span="24">
       <div align="right">
+        <el-text style="float:left">{{savedAt || (article.state==='draft'?'草稿有改动时每 20 秒自动保存':'')}}</el-text>
+        <el-button @click="preview=true">预览</el-button>
+        <el-button :disabled="submitting" @click="publishArticle('draft')">存为草稿</el-button>
         <el-button @click="gotoArticleManage">返回列表</el-button>
-        <el-button type="primary" :loading="submitting" @click="publishArticle">保存文章</el-button>
+        <el-button type="primary" :loading="submitting" @click="publishArticle()">保存并发布</el-button>
       </div>
     </el-col>
   </el-row>

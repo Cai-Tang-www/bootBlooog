@@ -22,18 +22,21 @@ public class ArticleController {
      * 添加和修改文章功能整合在一块，用 type 来区分：add 表示添加文章，edit 表示修改文章。
      */
     @PostMapping("/publishArticle")
-    public String publishArticle(String type, @RequestBody Article article) {
+    public Object publishArticle(String type, @RequestBody Article article, Boolean detail) {
         try {
             if ("add".equals(type)) {
-                articleService.publish(article);
+                Article saved=articleService.publish(article);
+                if(Boolean.TRUE.equals(detail))return Result.of(saved);
                 return "添加成功！";
             } else if ("edit".equals(type)) {
-                articleService.update(article);
+                Article saved=articleService.update(article);
+                if(Boolean.TRUE.equals(detail))return Result.of(saved);
                 return "修改成功！";
             }
             return "参数错误：type 只能是 add 或 edit";
         } catch (Exception e) {
             e.printStackTrace();
+            if(Boolean.TRUE.equals(detail))return new Result(false,e.getMessage());
             return "添加或修改失败：" + e.getMessage();
         }
     }
@@ -168,10 +171,12 @@ public class ArticleController {
      * 按 id 查询一篇文章，供编辑文章时回填数据。
      */
     @PostMapping("/selectById")
-    public Result selectById(Integer id) {
+    public Result selectById(Integer id,jakarta.servlet.http.HttpServletRequest request) {
         Result result = new Result();
         try {
             Article article = articleService.selectById(id);
+            if(article!=null && !"published".equals(article.getState()) && !request.isUserInRole("admin"))
+                return new Result(false,"文章暂不可见");
             result.getMap().put("article", article);
         } catch (Exception e) {
             result.setErrorMessage("查询失败！");

@@ -20,4 +20,10 @@ public class ArticleCondition {
     // 结束日期
     @JsonFormat(pattern = "yyyy-MM-dd")
     private String endDate;
+    private String categories;
+    private java.util.List<String> tags;
+    private boolean body;
+    private Integer minHits, maxHits, minComments, maxComments;
+    private String order;
+
 }

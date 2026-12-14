@@ -1,4 +1,37 @@
 <script setup>
+import {useBlog} from '@/js/useBlog'
+import {onBeforeUnmount,nextTick} from 'vue'
+const {get,post}=useBlog()
+const reading=ref({}),folders=ref([]),order=ref(false),body=ref()
+let pending,progress
+function distance(){return Math.max(0,body.value?.getBoundingClientRect().bottom+window.scrollY-window.innerHeight)}
+function resume(){window.scrollTo(0,distance()*reading.value.progress/100)}
+function save(){
+  clearTimeout(pending)
+  if(progress!=null&&store.user.user&&articleAndComment.article.id){
+    post('user/progress',{id:articleAndComment.article.id,value:progress})
+    progress=null
+  }
+}
+function scroll(){
+  if(!store.user.user||!body.value)return
+  progress=distance()>0?Math.min(100,Math.round(window.scrollY/distance()*100)):100
+  pending&&clearTimeout(pending)
+  pending=setTimeout(save,500)
+}
+onBeforeUnmount(()=>{window.removeEventListener('scroll',scroll);save()})
+async function favorite(folder){
+  await post('user/collect',{folder},[articleAndComment.article.id])
+  reading.value.folder=folder
+}
+function reload(){
+  pageParams.page=0
+  pageParams.ascending=order.value
+  noMore.value=false
+  articleAndComment.comments=[]
+  load()
+}
+
 import Top from "@/components/Top.vue";
 import Comment from "@/components/Comment.vue";
 import { inject, reactive, ref, computed } from 'vue';
@@ -35,6 +68,15 @@ axios({
     if (response.data.map.article != null) {
       articleAndComment.article = response.data.map.article
       articleAndComment.comments = response.data.map.comments
+      reading.value=response.data.map.reading||{}
+      if(store.user.user){
+        get('user/folders').then(data=>folders.value=data)
+        nextTick(()=>{
+          window.addEventListener('scroll',scroll)
+          if(route.query.resume&&reading.value.progress)resume()
+          if(distance()===0)scroll()
+        })
+      }
     } else {
       ElMessageBox.alert("无文章！", '结果')
     }
@@ -87,7 +129,7 @@ function submit() {
     timeout: 3000000
   }).then((response) => {
     if (response.data.success) {//javascript数组的方法，添加一个元素到数组首部
-      articleAndComment.comments.unshift(response.data.map.comment);
+      reload()
       //element-plus的MessageBox消息弹框
       ElMessageBox.alert(response.data.msg, '结果', {
         confirmButtonText: '确定',
@@ -111,14 +153,27 @@ function submit() {
 
   <el-row>
     <el-col :span="14" :offset="5">
-      <div v-html="articleAndComment.article.content"></div>
+      <el-space wrap style="margin:15px 0" v-if="store.user.user&&articleAndComment.article.id">
+        <el-dropdown trigger="click" @command="favorite">
+          <el-button type="primary" plain>{{reading.folder?'已收藏 · '+(folders.find(f=>f.id===reading.folder)?.name||''):'收藏文章'}} ▾</el-button>
+          <template #dropdown><el-dropdown-menu>
+            <el-dropdown-item v-for="f in folders" :key="f.id" :command="f.id">{{f.name}}</el-dropdown-item>
+            <el-dropdown-item divided v-if="reading.folder" :command="0">取消收藏</el-dropdown-item>
+          </el-dropdown-menu></template>
+        </el-dropdown>
+        <el-button v-if="reading.progress" @click="resume">继续阅读 {{reading.progress}}%</el-button>
+      </el-space>
+      <div ref="body" v-html="articleAndComment.article.content"></div>
     </el-col>
   </el-row>
   <!-- 文章数据到达后再渲染评论区：避免组件挂载时列表高度不足，无限滚动会立刻把后续页全部加载完 -->
   <el-row v-if="articleAndComment.article.id" style="background-color: #f7f7f7;">
     <el-col :span="14" :offset="5">
+      <el-radio-group v-model="order" @change="reload" :disabled="loading" style="margin:12px 0">
+        <el-radio-button :value="false">最新优先</el-radio-button><el-radio-button :value="true">最早优先</el-radio-button>
+      </el-radio-group>
       <ul v-infinite-scroll="load" :infinite-scroll-disabled="disabled" class="infinite-list">
-        <li class="infinite-list-item" v-if="canComment">
+        <li class="infinite-list-item" v-if="canComment && articleAndComment.article.allowComment">
           <el-row>
             <el-col>
               <el-input v-model="commentContent" :autosize="{ minRows: 4 }"
@@ -132,7 +187,7 @@ function submit() {
           </el-row>
         </li>
         <li v-for="comment in articleAndComment.comments" :key="comment.id" class="infinite-list-item">
-          <Comment :comment="comment"></Comment>
+          <Comment :comment="comment" :can-reply="canComment && articleAndComment.article.allowComment" @removed="reload"/>
         </li>
       </ul>
       <p v-if="loading">加载中...</p>

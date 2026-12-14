@@ -1,0 +1,21 @@
+-- 在已选中的实验十数据库中执行一次。保留原表与历史数据。MySQL 8
+ALTER TABLE t_user ADD nickname varchar(40), ADD bio varchar(300), ADD avatar varchar(200);
+UPDATE t_user SET nickname=username;
+ALTER TABLE t_article ADD state varchar(16) NOT NULL DEFAULT 'published', ADD due datetime, ADD revision int NOT NULL DEFAULT 1, ADD INDEX(state,due);
+ALTER TABLE t_comment ADD parent_id int, ADD reply_to varchar(200), ADD INDEX(article_id,parent_id);
+UPDATE t_statistic s SET comments_num=(SELECT COUNT(*) FROM t_comment c WHERE c.article_id=s.article_id);
+CREATE TABLE t_category(id int AUTO_INCREMENT PRIMARY KEY,name varchar(200) NOT NULL UNIQUE) DEFAULT CHARSET=utf8;
+INSERT INTO t_category(name) VALUES ('默认分类');
+INSERT IGNORE INTO t_category(name) SELECT DISTINCT categories FROM t_article WHERE categories IS NOT NULL AND categories!='';
+CREATE TABLE t_tag(id int AUTO_INCREMENT PRIMARY KEY,name varchar(200) NOT NULL UNIQUE,color varchar(7) DEFAULT '#409eff') DEFAULT CHARSET=utf8;
+CREATE TABLE t_article_tag(article_id int,tag_id int,PRIMARY KEY(article_id,tag_id), FOREIGN KEY(article_id) REFERENCES t_article(id) ON DELETE CASCADE,FOREIGN KEY(tag_id) REFERENCES t_tag(id) ON DELETE CASCADE);
+INSERT IGNORE INTO t_tag(name) SELECT DISTINCT trim(x.name) FROM t_article a JOIN JSON_TABLE(CONCAT('[',REPLACE(JSON_QUOTE(COALESCE(a.tags,'')),',','","'),']'),'$[*]' COLUMNS(name varchar(200) PATH '$')) x WHERE TRIM(x.name)!='';
+INSERT INTO t_article_tag SELECT a.id,t.id FROM t_article a JOIN t_tag t ON FIND_IN_SET(t.name,a.tags);
+CREATE TABLE t_folder(id int AUTO_INCREMENT PRIMARY KEY,uid int NOT NULL,name varchar(40) NOT NULL,UNIQUE(uid,name),UNIQUE(uid,id));
+INSERT INTO t_folder(uid,name) SELECT id,'默认收藏夹' FROM t_user;
+CREATE TABLE t_favorite(uid int,article_id int,folder int NOT NULL,added datetime DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(uid,article_id),FOREIGN KEY(uid,folder) REFERENCES t_folder(uid,id) ON DELETE CASCADE,FOREIGN KEY(article_id) REFERENCES t_article(id) ON DELETE CASCADE);
+CREATE TABLE t_history(uid int,article_id int,seen datetime,progress int DEFAULT 0,PRIMARY KEY(uid,article_id),FOREIGN KEY(article_id) REFERENCES t_article(id) ON DELETE CASCADE);
+CREATE TABLE t_visit(id bigint AUTO_INCREMENT PRIMARY KEY,uid int,article_id int,visited datetime DEFAULT CURRENT_TIMESTAMP,INDEX(visited));
+CREATE TABLE t_version(id int AUTO_INCREMENT PRIMARY KEY,article_id int,revision int,editor varchar(200),note varchar(120),snapshot json,saved datetime DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(article_id) REFERENCES t_article(id) ON DELETE CASCADE);
+CREATE TABLE t_publish_log(id int AUTO_INCREMENT PRIMARY KEY,article_id int,title varchar(50),event varchar(40),created datetime DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE t_message(id int AUTO_INCREMENT PRIMARY KEY,uid int,kind varchar(20),title varchar(100),body text,article_id int,seen boolean DEFAULT false,created datetime DEFAULT CURRENT_TIMESTAMP, INDEX(uid,seen));

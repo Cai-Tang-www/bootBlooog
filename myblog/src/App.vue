@@ -1,11 +1,16 @@
 <script setup>
 import { RouterView, useRouter } from 'vue-router'
-import { provide } from 'vue'
+import { useStore } from '@/stores/my'
+import { provide, inject, ref } from 'vue'
 
 const router = useRouter()
 
-// 网站打开时显示主页 index.vue。
-router.push({ name: 'home' })
+// 等待会话恢复，避免刷新详情时丢失会员状态。
+const ready = ref(false)
+const store = useStore()
+inject('axios').get('/api/user/current').then(({data}) => {
+  store.user.user = data.map.data
+}).catch(() => { store.user.user = null }).finally(() => { ready.value = true })
 
 function toHome() {
   router.push({ name: 'home' })
@@ -34,7 +39,7 @@ provide('toHome', toHome)
 </script>
 
 <template>
-  <RouterView />
+  <RouterView v-if="ready" />
 </template>
 
 <style scoped></style>

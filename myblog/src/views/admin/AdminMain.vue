@@ -1,4 +1,6 @@
 <script setup>
+import Statistics from './Statistics.vue'
+import defaultAvatar from '@/assets/me.jpg'
 import { reactive, provide, inject } from 'vue'
 import { useRouter, RouterView } from 'vue-router'
 import { View, DArrowRight } from '@element-plus/icons-vue'
@@ -56,6 +58,7 @@ provide('gotoArticleManage', gotoArticleManage)
       <el-row>
         <el-col>
           <el-menu
+            :default-active="$route.path"
             router
             active-text-color="white"
             background-color="#545c64"
@@ -75,18 +78,19 @@ provide('gotoArticleManage', gotoArticleManage)
               <el-icon><Memo /></el-icon>
               <span>文章管理</span>
             </el-menu-item>
-            <el-menu-item index="/admin_Main?section=comments">
+            <el-menu-item index="/admin_Main/comments">
               <el-icon><Comment /></el-icon>
               <span>评论管理</span>
             </el-menu-item>
-            <el-menu-item index="/admin_Main?section=categories">
+            <el-menu-item index="/admin_Main/categories">
               <el-icon><Filter /></el-icon>
               <span>分类/标签</span>
             </el-menu-item>
-            <el-menu-item index="/admin_Main?section=settings">
+            <el-menu-item index="/admin_Main/users">
               <el-icon><Setting /></el-icon>
-              <span>系统设置</span>
+              <span>用户管理</span>
             </el-menu-item>
+            <el-menu-item index="/personal/inbox"><el-icon><Message /></el-icon><span>消息中心</span></el-menu-item>
           </el-menu>
         </el-col>
       </el-row>
@@ -104,11 +108,11 @@ provide('gotoArticleManage', gotoArticleManage)
         <el-col :span="1" class="avatar-col">
           <el-dropdown trigger="click" style="cursor: pointer">
             <span class="el-dropdown-link">
-              <img src="@/assets/me.jpg" class="img-circle" alt="管理员头像" />
+              <img :src="store.user.user?.avatar || defaultAvatar" class="img-circle" alt="管理员头像" />
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item :icon="View" style="color: black">查看网站</el-dropdown-item>
+                <el-dropdown-item :icon="View" style="color: black" @click="router.push('/')">查看网站</el-dropdown-item>
                 <el-dropdown-item :icon="DArrowRight" style="color: black" @click="toExit">用户注销</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -117,7 +121,8 @@ provide('gotoArticleManage', gotoArticleManage)
       </el-row>
       <el-row class="content-row">
         <el-col class="content-main">
-          <RouterView />
+          <Statistics v-if="$route.name === 'adminMain'" />
+          <RouterView v-else :key="$route.fullPath" />
         </el-col>
       </el-row>
     </el-main>

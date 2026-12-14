@@ -37,7 +37,7 @@ public interface ArticleMapper extends BaseMapper<Article> {
      */
     @Select("<script>"
             + "SELECT t_article.id, t_article.title, t_article.created AS createDate, "
-            + "t_article.categories, t_statistic.hits "
+            + "t_article.categories, t_statistic.hits, t_article.state, t_article.revision, t_article.due "
             + "FROM t_article, t_statistic "
             + "${ew.customSqlSegment}"
             + "</script>")
@@ -59,8 +59,8 @@ public interface ArticleMapper extends BaseMapper<Article> {
      */
     @Select("<script>"
             + "SELECT t_article.id, t_article.categories, t_article.title, "
-            + "t_article.created AS createDate "
-            + "FROM t_article "
+            + "t_article.created AS createDate,t_article.tags,s.hits,s.comments_num "
+            + "FROM t_article JOIN t_statistic s ON s.article_id=t_article.id "
             + "${ew.customSqlSegment}"
             + "</script>")
     IPage<ArticleVO> articleSearch(IPage<ArticleVO> page, @Param("ew") Wrapper wrapper);

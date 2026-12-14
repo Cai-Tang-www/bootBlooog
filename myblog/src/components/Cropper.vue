@@ -4,6 +4,7 @@ import { ElMessage } from 'element-plus'
 
 // 标题图片裁剪组件：选择图片 -> 在裁剪框中调整 -> 裁剪并上传 -> 把图片地址回传给父组件
 const props = defineProps({
+  avatar: Boolean,
   modelValue: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'cropped'])
@@ -13,11 +14,11 @@ const cropper = ref(null)
 const uploading = ref(false)
 const option = reactive({
   img: '', // 被裁剪的图片，base64 或图片地址
-  autoCropWidth: 425,
+  autoCropWidth: props.avatar ? 238 : 425,
   autoCropHeight: 238,
   fixedBox: true, // 固定裁剪框大小，不允许改变
   fixed: true, // 裁剪框固定宽高比
-  fixedNumber: [16, 9],
+  fixedNumber: props.avatar ? [1,1] : [16, 9],
   centerBox: true,
   outputType: 'jpeg'
 })
@@ -69,12 +70,12 @@ function uploadCrop() {
       formData.append('file', blob, 'thumbnail.jpg')
       const response = await axios({
         method: 'post',
-        url: '/api/article/upload',
+        url: props.avatar ? '/api/user/avatar' : '/api/article/upload',
         data: formData
       })
       if (response.data.success) {
-        emit('cropped', response.data.map.url)
-        ElMessage.success('标题图片上传成功')
+        emit('cropped', props.avatar ? response.data.map.data.avatar : response.data.map.url)
+        ElMessage.success('图片上传成功')
         close()
       } else {
         ElMessage.error(response.data.msg || '上传失败')
@@ -91,7 +92,7 @@ function uploadCrop() {
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="文章标题图片裁剪"
+    :title="avatar ? '头像裁剪' : '文章标题图片裁剪'"
     width="640px"
     :close-on-click-modal="false"
     @update:model-value="emit('update:modelValue', $event)"

@@ -1,4 +1,10 @@
 <script setup>
+import { onUnmounted, watch } from 'vue'
+import { useBlog } from '@/js/useBlog'
+const {get} = useBlog()
+const unread = ref(0)
+const tabs = {profile:'个人资料',favorites:'我的收藏',history:'阅读历史',inbox:'消息中心'}
+
 import { ref, inject, computed } from 'vue'
 import { useStore } from '@/stores/my'
 import { ElMessageBox } from 'element-plus'
@@ -15,6 +21,13 @@ const isLogined = computed(() => store.user.user != null)
 const userName = computed(() => isLogined.value ? store.user.user.username : '')
 
 // 退出登录
+async function refresh() {
+  if (isLogined.value) unread.value = await get('user/unread')
+}
+watch(isLogined, refresh, { immediate: true })
+const timer = setInterval(refresh, 30000)
+window.addEventListener('mail', refresh)
+onUnmounted(() => {clearInterval(timer); window.removeEventListener('mail', refresh)})
 function toExit() {
   axios({
     method: 'post',
@@ -39,7 +52,17 @@ function toExit() {
       <el-space :size="size">
         <a @click="toLogin" v-if="!isLogined">登录</a>
         <a @click="toExit" v-if="isLogined">退出</a>
-        <span v-html="userName"></span>
+        <el-dropdown v-if="isLogined" trigger="click" @command="path=>$router.push(path)">
+          <el-badge :value="unread" :hidden="!unread">
+            <span style="font-size:18px;cursor:pointer">{{userName}} ▾</span>
+          </el-badge>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="(name,key) in tabs" :key="key" :command="'/personal/'+key">{{name}}</el-dropdown-item>
+              <el-dropdown-item v-if="store.user.user.authorities.includes('ROLE_admin')" command="/admin_Main">管理后台</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <router-link title="查询" :to="{ path: '/search' }" style="text-decoration: none;">
           <el-icon>
             <Search class="searchIcon" />

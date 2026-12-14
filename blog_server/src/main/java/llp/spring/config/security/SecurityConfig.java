@@ -62,17 +62,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        http
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,llp.spring.mapper.UserMapper users) throws Exception {
+        http.addFilterBefore(new AccountFilter(users),org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
                 // 1、自定义用户访问控制
                 .authorizeHttpRequests(auth -> auth
                         // 任意访问（不需要登录）：主页、查询、文章详情、评论查询、图片、登录与注销
-                        .requestMatchers("/images/**", "/article/articleSearch", "/article/getIndexData1",
+                        .requestMatchers("/images/**", "/article/catalog", "/user/current", "/comment/replies", "/article/articleSearch", "/article/getIndexData1",
                                 "/article/getAPageOfArticle", "/article/getIndexData",
                                 "/article/getArticleAndFirstPageCommentByArticleId",
                                 "/article/selectById", "/comment/getPageCommentByArticleId").permitAll()
                         // 管理员权限：删除、文章管理、上传、发布（修改）文章
-                        .requestMatchers("/article/deleteById", "/article/getAPageOfArticleVO",
+                        .requestMatchers("/admin/**", "/article/deleteById", "/article/getAPageOfArticleVO",
                                 "/article/upload", "/article/publishArticle",
                                 "/article/updateArticle").hasRole("admin")
                         // 注册会员权限：添加评论

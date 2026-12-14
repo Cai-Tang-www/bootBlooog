@@ -60,9 +60,18 @@ public class CommentController {
             result.getMap().put("comment", savedComment);
             result.setMsg("添加评论成功！");
         } catch (Exception e) {
-            result.setErrorMessage("添加评论失败！");
+            result.setErrorMessage(e instanceof IllegalArgumentException?e.getMessage():"添加评论失败！");
             e.printStackTrace();
         }
         return result;
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/replies")
+    public Result replies(int id,long page){return commentService.replies(id,page);}
+
+    @PostMapping("/remove")
+    public Result remove(int id,java.security.Principal actor){
+        commentService.removeComments(java.util.List.of(id),actor.getName());
+        return new Result();
     }
 }

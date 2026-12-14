@@ -46,10 +46,15 @@ public class ArticleServiceImpl implements ArticleService {
 
     @Autowired
     private ArticleMapper articleMapper;
+    @Autowired private llp.spring.mapper.PublicationMapper publication;
+    @Autowired private com.fasterxml.jackson.databind.ObjectMapper json;
+    @Autowired private llp.spring.service.ReaderService reader;
+
 
     // 注入 CommentMapper，使得 ArticleServiceImpl 可以操作评论表
     @Autowired
     private CommentMapper commentMapper;
+    @Autowired private llp.spring.service.ICommentService comments;
 
     // 注入 StatisticMapper，使得 ArticleServiceImpl 可以操作统计表
     @Autowired
@@ -81,6 +86,8 @@ public class ArticleServiceImpl implements ArticleService {
         }
         Date now = new Date();
         article.setId(null);
+        article.setRevision(1);
+        prepare(article);
         article.setCreated(now);
         article.setModified(now);
         if (article.getAllowComment() == null) {
@@ -97,6 +104,7 @@ public class ArticleServiceImpl implements ArticleService {
         statistic.setHits(0);
         statistic.setCommentsNum(0);
         statisticMapper.insert(statistic);
+        afterSave(article,article.getState());
 
         return article;
     }
@@ -111,10 +119,17 @@ public class ArticleServiceImpl implements ArticleService {
         if (article == null || article.getId() == null) {
             throw new IllegalArgumentException("更新文章时必须提供文章 id");
         }
-        Article newArticle = articleMapper.selectById(article.getId());
+        Article newArticle = publication.lock(article.getId());
         if (newArticle == null) {
             throw new IllegalArgumentException("要更新的文章不存在");
         }
+        snapshot(newArticle, article.getRevision());
+        String previous = newArticle.getState();
+        if (article.getState()!=null) newArticle.setState(article.getState());
+        if (article.getCategories()!=null) newArticle.setCategories(article.getCategories());
+        newArticle.setDue(article.getDue());
+        newArticle.setRevision(newArticle.getRevision()+1);
+        if (!"published".equals(previous) && "published".equals(newArticle.getState())) newArticle.setCreated(new Date());
         newArticle.setModified(new Date());
         newArticle.setTags(article.getTags());
         newArticle.setContent(article.getContent());
@@ -122,7 +137,9 @@ public class ArticleServiceImpl implements ArticleService {
         // 标题图片也一并更新，编辑文章时不能把原来的标题图片丢失
         newArticle.setThumbnail(article.getThumbnail());
         // articleMapper 使用从父类 BaseMapper 继承过来的 updateById 方法，按主键更新记录
+        prepare(newArticle);
         articleMapper.updateById(newArticle);
+        afterSave(newArticle, "scheduled".equals(previous) && "published".equals(newArticle.getState()) ? "定时转发布" : newArticle.getState());
         return newArticle;
     }
 
@@ -132,6 +149,8 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     @CacheEvict(cacheNames = "article", key = "#id")
     public void deleteById(Integer id) {
+        publication.removeComments(id);
+        publication.removeStats(id);
         articleMapper.deleteById(id);
     }
 
@@ -178,6 +197,7 @@ public class ArticleServiceImpl implements ArticleService {
     public Result getArticleAndCommentByArticleId(Integer articleId) {
         Result result = new Result();
         // 通过注入的自身代理调用，缓存注解才会生效
+        if (publication.visible(articleId)==0) return new Result(false,"文章暂不可见");
         result.getMap().put("article", articleService.selectById(articleId));
         result.getMap().put("comments", commentMapper.selectByArticleId(articleId));
         return result;
@@ -190,18 +210,15 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     public Result getArticleAndFirstPageCommentByArticleId(Integer articleId, PageParams pageParams) {
         Result result = new Result();
+        if (publication.visible(articleId)==0) return new Result(false,"文章暂不可见");
         result.getMap().put("article", articleService.selectById(articleId));
         // 计算 MySQL 分页查询时的 offset 参数，offset 从 0 开始
         int offset = (int) ((pageParams.getPage() - 1) * pageParams.getRows());
-        result.getMap().put("comments",
-                commentMapper.selectByArticleIdAndPage(articleId, offset, pageParams.getRows().intValue()));
-
-        // 浏览文章时，将文章的点击量 +1
-        Statistic statistic = statisticMapper.selectByArticleId(articleId);
-        if (statistic != null) {
-            statistic.setHits(statistic.getHits() + 1);
-            statisticMapper.updateById(statistic);
-        }
+        var roots=commentMapper.selectByArticleIdAndPage(articleId,offset,pageParams.getRows().intValue());
+        comments.decorate(roots);
+        result.getMap().put("comments",roots);
+        result.getMap().put("reading",reader.visit(articleId));
+        commentMapper.hit(articleId);
         return result;
     }
 
@@ -215,11 +232,13 @@ public class ArticleServiceImpl implements ArticleService {
     public Result getAPageOfArticleVO(PageParams pageParams, String type) {
         // 查询条件构造器：以 Java 代码的方式设置查询条件
         QueryWrapper<ArticleVO> wrapper = new QueryWrapper<>();
-        if ("id".equals(type)) {
+        if (java.util.Set.of("published","scheduled","draft","offline").contains(type)) wrapper.eq("t_article.state", type);
+        if (!"hits".equals(type)) {
             // 按文章 id 降序排列，最新发布的文章显示在最前面
             wrapper.orderBy(true, false, "t_article.id");
         } else if ("hits".equals(type)) {
             // 按点击量降序排列，用于阅读排行榜
+            wrapper.eq("t_article.state","published");
             wrapper.orderBy(true, false, "t_statistic.hits");
         }
         // apply 用于拼接自定义 SQL 片段，这里是两张表的连接条件
@@ -275,6 +294,7 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     public Result getAPageOfArticle(PageParams pageParams) {
         QueryWrapper<Article> wrapper = new QueryWrapper<>();
+        wrapper.eq("t_article.state","published");
         wrapper.orderBy(true, false, "t_article.id");
 
         Page<Article> page = new Page<>(pageParams.getPage(), pageParams.getRows());
@@ -305,14 +325,23 @@ public class ArticleServiceImpl implements ArticleService {
     @Override
     public Result articleSearch(ArticleSearch articleSearch) {
         QueryWrapper<ArticleVO> wrapper = new QueryWrapper<>();
-        wrapper.orderBy(true, false, "id");
+        wrapper.eq("t_article.state","published");
 
         ArticleCondition condition = articleSearch.getArticleCondition();
         if (condition != null) {
             // 按标题模糊查询
             if (condition.getTitle() != null && !condition.getTitle().isBlank()) {
-                wrapper.like("title", condition.getTitle());
+                if(condition.isBody()) wrapper.and(w -> w.like("title",condition.getTitle()).or().like("content",condition.getTitle()));
+                else wrapper.like("title", condition.getTitle());
             }
+            if(condition.getCategories()!=null && !condition.getCategories().isBlank()) wrapper.eq("categories",condition.getCategories());
+            if(condition.getTags()!=null) for(String tag:condition.getTags()) wrapper.apply("find_in_set({0},t_article.tags)",tag);
+            wrapper.ge(condition.getMinHits()!=null,"s.hits",condition.getMinHits());
+            wrapper.le(condition.getMaxHits()!=null,"s.hits",condition.getMaxHits());
+            wrapper.ge(condition.getMinComments()!=null,"s.comments_num",condition.getMinComments());
+            wrapper.le(condition.getMaxComments()!=null,"s.comments_num",condition.getMaxComments());
+            if("hits".equals(condition.getOrder())) wrapper.orderByDesc("s.hits");
+            if("comments".equals(condition.getOrder())) wrapper.orderByDesc("s.comments_num");
             // 大于等于开始日期
             if (condition.getStartDate() != null && !condition.getStartDate().isBlank()) {
                 wrapper.ge("created", condition.getStartDate());
@@ -323,6 +352,7 @@ public class ArticleServiceImpl implements ArticleService {
             }
         }
 
+        wrapper.orderByDesc("t_article.id");
         PageParams pageParams = articleSearch.getPageParams();
         Page<ArticleVO> page = new Page<>(pageParams.getPage(), pageParams.getRows());
         IPage<ArticleVO> aPage = articleMapper.articleSearch(page, wrapper);
@@ -333,4 +363,38 @@ public class ArticleServiceImpl implements ArticleService {
         result.getMap().put("pageParams", pageParams);
         return result;
     }
+
+    private void prepare(Article article) {
+        if(article.getState()==null)article.setState("published");
+        if(!Set.of("draft","scheduled","offline","published").contains(article.getState()))throw new IllegalArgumentException("状态无效");
+        if(article.getTitle()==null||article.getTitle().isBlank())throw new IllegalArgumentException("请填写标题");
+        if(article.getTitle().length()>50)throw new IllegalArgumentException("标题不能超过 50 字");
+        if(article.getContent()==null)article.setContent("");
+        if(!"draft".equals(article.getState())&&article.getContent().isBlank())throw new IllegalArgumentException("发布时需要正文");
+        if("scheduled".equals(article.getState())){
+            if(article.getDue()==null||!article.getDue().after(new Date()))throw new IllegalArgumentException("请设置未来时间");
+        }else article.setDue(null);
+        if(article.getCategories()==null||publication.category(article.getCategories())==0)article.setCategories("默认分类");
+        String tags=java.util.Arrays.stream(java.util.Objects.toString(article.getTags(),"").split("[,，]"))
+                .map(String::trim).filter(t->!t.isEmpty()).distinct().collect(java.util.stream.Collectors.joining(","));
+        if(tags.length()>200)throw new IllegalArgumentException("标签过长");
+        article.setTags(tags);
+    }
+
+    private void afterSave(Article article,String action){
+        int id=article.getId();
+        publication.clearLinks(id);
+        for(String tag:article.getTags().split(","))if(!tag.isBlank())publication.ensureTag(tag);
+        publication.link(id,article.getTags());
+        publication.log(id,article.getTitle(),action);
+    }
+
+    private void snapshot(Article old,Integer revision){
+        if(revision!=null&&!revision.equals(old.getRevision())) throw new IllegalArgumentException("版本已变，请刷新后编辑");
+        var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        try{
+            publication.snapshot(old.getId(),old.getRevision(),auth==null?"系统":auth.getName(),json.writeValueAsString(old),"编辑前");
+        }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("快照保存失败",e);}
+    }
+
 }

@@ -6,7 +6,7 @@
     <!-- 查询一页文章，按 id 降序；分页参数用 #{} 占位，可以防止 SQL 注入 -->
     <select id="getAPage" resultType="llp.spring.entity.Article">
         select *
-        from t_article
+        from t_article where state='published'
         order by id desc
         limit #{offset}, #{size}
     </select>

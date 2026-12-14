@@ -17,4 +17,5 @@ public class PageParams {
     private Long rows = 2L;
     // 总记录数，由服务器端查询后回填，供客户端分页组件使用
     private Long total;
+    private boolean ascending;
 }

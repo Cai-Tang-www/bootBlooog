@@ -22,4 +22,11 @@ public class Result {
         this.success = false;
         this.msg = msg;
     }
+
+    public static Result of(Object data) {
+        Result result = new Result();
+        result.getMap().put("data", data);
+        return result;
+    }
+
 }

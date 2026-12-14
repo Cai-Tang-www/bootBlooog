@@ -1,0 +1,10 @@
+.work/
+blog_server/target/
+*.log
+bootBlooog-12.zip
+/docs/*.txt
+/docs/答辩提纲.*
+/docs/技术栈.md
+/docs/~$*
+/database/demo.sql
+/运行说明.md

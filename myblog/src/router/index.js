@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/personal/:tab', component: () => import('../views/Personal.vue') },
     {
       path: '/',
       name: 'home',
@@ -30,6 +31,10 @@ const router = createRouter({
       path: '/admin_Main',      name: 'adminMain',
       component: () => import('../views/admin/AdminMain.vue'),
       children: [
+        { path: 'comments', component: () => import('../views/admin/Comments.vue') },
+        { path: 'categories', component: () => import('../views/admin/Catalog.vue') },
+        { path: 'users', component: () => import('../views/admin/Users.vue') },
+        { path: 'versions/:id', component: () => import('../views/admin/Versions.vue') },
         {
           // /admin_Main/publish_article 渲染到 AdminMain.vue 的 RouterView 内。
           path: 'publish_article',

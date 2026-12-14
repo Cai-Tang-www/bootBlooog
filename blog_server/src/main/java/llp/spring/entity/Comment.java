@@ -62,4 +62,10 @@ public class Comment implements Serializable {
      * 评论用户用户名
      */
     private String author;
+    private Integer parentId;
+    private String replyTo;
+    @com.baomidou.mybatisplus.annotation.TableField(exist=false)
+    private Integer replyCount;
+    @com.baomidou.mybatisplus.annotation.TableField(exist=false)
+    private String avatar;
 }
